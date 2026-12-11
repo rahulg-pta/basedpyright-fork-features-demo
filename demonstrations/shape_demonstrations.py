@@ -275,6 +275,25 @@ reveal_type(pat.diagonal(-1, -2, -1))  # Tensor[L, B, H, T-1]   (attention to th
 reveal_type(pat.diagonal(0, -2, -1))  # Tensor[L, B, H, T]   (to itself)
 reveal_type(lens_logits.diagonal(0, 0, 3))  # Tensor[B, T, _]   (C and V differ: length unknown)
 
+# %% 🆕 `/` divides evenly: RoPE's halves (Dh/2) and putting them back (Dh)
+# Dh//2 can round down, so Dh//2 and 2 flatten to Dh//2*2, not Dh. A written `/` says the dim
+# divides evenly: every 2nd entry, a chunk, a view or unflatten with -1 give Dh/2, and flatten or
+# cat put the halves back. Dh//2 from code and a written Dh/2 are the same size when checked.
+Dh = 8
+qh = torch.randn(B, H, T, Dh)  # [B, H, T, Dh]
+cos = torch.randn(T, Dh // 2)  # [T, Dh//2]
+x1, x2 = qh[..., 0::2], qh[..., 1::2]
+reveal_type(x1)  # Tensor[B, H, T, Dh/2]   (before: Tensor)
+pairs = torch.stack([x1 * cos - x2 * cos, x1 * cos + x2 * cos], dim=-1)
+reveal_type(pairs)  # Tensor[B, H, T, Dh/2, 2]   (Dh/2 with Dh//2: the one that divides evenly)
+reveal_type(pairs.flatten(-2))  # Tensor[B, H, T, Dh]   (before: Dh//2*2, a mismatch with # [.., Dh])
+h1, h2 = qh.chunk(2, dim=-1)
+reveal_type(h1)  # Tensor[B, H, T, Dh/2]   (the half-split layout)
+reveal_type(torch.cat([-h2, h1], dim=-1))  # Tensor[B, H, T, Dh]   (Dh/2 + Dh/2)
+reveal_type(qh.unflatten(-1, (-1, 2)))  # Tensor[B, H, T, Dh/2, 2]   (view(B, H, T, -1, 2) too)
+reveal_type(torch.stack([cos, cos], dim=-1).flatten(-2))  # Tensor[T, Dh//2*2]   (// never cancels)
+reveal_type(torch.outer(torch.arange(T), cos[0]))  # Tensor[T, Dh//2]   ([T] outer [Dh//2]; before: Tensor)
+
 # %% 🆕 Writing shapes: type `# [?]` and the fork writes the shape in
 # In VS Code (my-vscode-extension), typing the `?` of `# [?]` replaces the marker with the shape
 # the fork works out, as if you typed it: the three comments below were typed as `# [?]` (text
