@@ -294,6 +294,28 @@ reveal_type(qh.unflatten(-1, (-1, 2)))  # Tensor[B, H, T, Dh/2, 2]   (view(B, H,
 reveal_type(torch.stack([cos, cos], dim=-1).flatten(-2))  # Tensor[T, Dh//2*2]   (// never cancels)
 reveal_type(torch.outer(torch.arange(T), cos[0]))  # Tensor[T, Dh//2]   ([T] outer [Dh//2]; before: Tensor)
 
+# %% 🆕 unbind: the slices along a dim, each without it
+heads = torch.randn(B, T, H, 16)  # [B, T, H, E]
+reveal_type(heads.unbind(2))  # tuple[Tensor[B, T, E], ...]   (one per head; before: tuple[Tensor, ...])
+reveal_type([*heads.unbind(2), heads.sum(2)])  # list[Tensor[B, T, E]]
+reveal_type(torch.unbind(heads)[0])  # Tensor[T, H, E]   (no dim given: the first)
+
+# %% 🆕 argsort and element-wise checks (isnan, isfinite, logical_not, isclose, ...) keep the shape
+order = torch.rand(B, 26).argsort(1)
+reveal_type(order)  # Tensor long[B, 26]   (before: Tensor long)
+reveal_type(order[:, :5])  # Tensor long[B, 5]
+reveal_type(heads.isnan())  # Tensor bool[B, T, H, E]   (before: Tensor bool)
+reveal_type(torch.isclose(heads, heads[0]))  # Tensor bool[B, T, H, E]   (the two broadcast)
+
+# %% 🆕 Branches that agree keep the shape, also when one is a comment in the other style
+def make(n: int, length: int, repeats: bool):
+    if repeats:
+        pick = torch.randint(26, (n, length))
+    else:
+        pick = torch.rand(n, 26).argsort(1)[:, :length]  # long[n length]
+    reveal_type(pick)  # Tensor long[n, length]   (before: Tensor long)
+
+
 # %% 🆕 Writing shapes: type `# [?]` and the fork writes the shape in
 # In VS Code (my-vscode-extension), typing the `?` of `# [?]` replaces the marker with the shape
 # the fork works out, as if you typed it: the three comments below were typed as `# [?]` (text
