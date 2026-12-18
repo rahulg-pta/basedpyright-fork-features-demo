@@ -343,6 +343,17 @@ reveal_type(stacked)  # Tensor[K, B, T, V]   (K upright: the fork has `_` there)
 summed = lens_logits[0].sum(-1)  # [B, T, V]   error: the fork works out [B, T]
 reveal_type(summed)  # Tensor[B, T, V]   (the comment wins)
 
+
+# A name a call leaves unbound can be any size, 1 too; a new name for a size worked out from
+# other names is an alias (unverified); a name both sides share (T vs T+1) is still a slip.
+def encode_ids(text: str):
+    # out: long[1, T]
+    return torch.zeros(1, len(text), dtype=torch.long)
+
+
+eot = encode_ids('')  # long[1, 1]   (T is encode_ids's own: no error)
+rows = torch.zeros(2, 2 * N + 1)  # [B, T]   (T: unverified, a new name for 2*N+1)
+
 # %% 🆕 Comments that follow the code: updateShapeComments
 # Opt-in (`updateShapeComments = true` in [tool.basedpyright]). Change the 5 below to 4 and save:
 # both comments are rewritten, since they matched before the change. `out:` lines and comments that
@@ -446,6 +457,33 @@ def write_norms(cache: Cache):
     # Hovering the [ or ] of a subscript shows `(index) Tensor[C, B, T, E][:, 0, -1] -> Tensor[C, E]`,
     # hovering an operator `(operator) Tensor[C, E] * Tensor[C, E] -> Tensor[C, E]`.
     return stack[:, 0, -1] * stack[:, 0, -1]
+
+
+# %% 🆕 Inside containers: a dtype on the element, nested lists for an empty one
+def per_story(stories: list[str]):
+    ids = [torch.randint(9, (B, T)) for _ in stories]  # 4 * [long[B, T]]
+    reveal_type(ids)  # list[4 * Tensor long[B, T]]   (before: list[Tensor long[B, T]], the comment ignored)
+    masks = {}  # {str: bool[B, T]}
+    reveal_type(masks)  # dict[str, Tensor bool[B, T]]
+    means, others = [], []  # each 4 * [L * [[T, H]]]
+    reveal_type(means)  # list[4 * list[L * Tensor[T, H]]]   (before: list[4 * Any])
+    reveal_type(means[0][1])  # Tensor[T, H]
+
+
+# A list comment on a return line shapes the result, the count too, also through a declared
+# `-> list[Tensor]`; untyped elements become tensors.
+def get_zs(zs: dict) -> list[Tensor]:
+    return [zs[i] for i in range(L)]  # L * [[B, T, H]]
+
+
+reveal_type(get_zs({i: torch.randn(B, T, H) for i in range(L)}))  # list[L * Tensor[B, T, H]]   (before: list[Tensor])
+
+
+# %% 🆕 An untyped value with a shape comment is a tensor
+def from_untyped(zs, W):
+    write = zs[0][0, -1] @ W  # [V]
+    reveal_type(write)  # Tensor[V]   (before: Any, the comment ignored)
+    return write
 
 
 # %% 🆕 `_`: a size not known keeps the other dims
