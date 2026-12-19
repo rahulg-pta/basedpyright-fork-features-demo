@@ -479,6 +479,16 @@ def get_zs(zs: dict) -> list[Tensor]:
 reveal_type(get_zs({i: torch.randn(B, T, H) for i in range(L)}))  # list[L * Tensor[B, T, H]]   (before: list[Tensor])
 
 
+# %% 🆕 A dict key works like a variable: its own shape or its comment's, never the other keys'
+def per_run(zs: list[Tensor], plain: list[Tensor]):
+    run = {'zs': zs}  # {str: L * [[B, T, H]]}
+    run['sums'] = [z.sum(0) for z in plain]  # L * [[T, H]]
+    reveal_type(run['sums'])  # list[L * Tensor[T, H]]   (the comment; before: run['zs']'s shape and a mismatch)
+    run['means'] = [z.mean(0) for z in plain]
+    reveal_type(run['means'])  # list[Tensor]   (as `means = ...` is; before: list[L * Tensor[B, T, H]])
+    return run
+
+
 # %% 🆕 An untyped value with a shape comment is a tensor
 def from_untyped(zs, W):
     write = zs[0][0, -1] @ W  # [V]
