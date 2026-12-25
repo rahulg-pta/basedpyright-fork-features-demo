@@ -1,8 +1,8 @@
 # basedpyright-fork-features-demo
 
-*Last updated: 2026-12-25 (fork `dev` at b816cf76a).*
+*Last updated: 2026-12-25 (fork `dev` at fee7d7816).*
 
-Docs and demonstrations for a basedpyright fork, [rgsk/basedpyright (branch `dev`)](https://github.com/rgsk/basedpyright/tree/dev),
+Docs and demonstrations for a basedpyright fork, [rahulg-pta/basedpyright (branch `dev`)](https://github.com/rahulg-pta/basedpyright/tree/dev),
 that gives each key of a dict or a
 `frozendict` (PEP 814), and of PyTorch's `nn.ModuleDict`, its own type, inferred from how the dict is built, and
 does the same for the attributes of a `types.SimpleNamespace`. It also keeps PyTorch code typed: calling a module,
@@ -377,7 +377,7 @@ itself gets a shape, not subclasses or `argparse.Namespace`.
 
 ## Setup
 
-- **The fork:** [github.com/rgsk/basedpyright](https://github.com/rgsk/basedpyright/tree/dev), cloned next to
+- **The fork:** [github.com/rahulg-pta/basedpyright](https://github.com/rahulg-pta/basedpyright/tree/dev), cloned next to
   this repo as `../basedpyright-frozendict` (the paths below assume that). All work is on one branch, `dev`, on
   top of basedpyright `main`; commit there and build from it. The history has one commit per step (frozendict
   support, the PyPI package, dict keys, dropping the annotations, notebook cells, multi-line hover, `{}` shapes,
