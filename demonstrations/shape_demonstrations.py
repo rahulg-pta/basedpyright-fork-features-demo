@@ -17,7 +17,8 @@ The rule:
     Containers are written as Python writes them: `[[B, T]]` a list of [B, T]
     (`L * [[B, T]]` with a count), `{str: [B, T]}` a dict's values, `([B], [T])` a tuple
     inside one of them. A line `name: [shape]` in a function's docstring, or in a comment at
-    the top of its body, gives a parameter its shape (an unannotated one becomes a Tensor),
+    the top of its body, gives a parameter its shape or its container's spec (`stories:
+    [[T]]`; an unannotated one becomes a Tensor, or a list or dict of them),
     and `out: [shape]` (or `out: x, y each [B, T]`) gives its return value one.
 
 The shape travels with the type: copies, later reads, globals read in a function, attributes,
@@ -276,23 +277,27 @@ reveal_type(pat.diagonal(0, -2, -1))  # Tensor[L, B, H, T]   (to itself)
 reveal_type(lens_logits.diagonal(0, 0, 3))  # Tensor[B, T, _]   (C and V differ: length unknown)
 
 # %% 🆕 `/` divides evenly: RoPE's halves (Dh/2) and putting them back (Dh)
-# Dh//2 can round down, so Dh//2 and 2 flatten to Dh//2*2, not Dh. A written `/` says the dim
+# Dividing by a number is taken as exact: Dh//2 in code is Dh/2. Dividing by a name keeps its `//`
+# (T//B*B isn't T: the leftover rows are dropped). `/` says the dim
 # divides evenly: every 2nd entry, a chunk, a view or unflatten with -1 give Dh/2, and flatten or
-# cat put the halves back. Dh//2 from code and a written Dh/2 are the same size when checked.
+# cat put the halves back. A written T/B fits the code's T//B.
 Dh = 8
 qh = torch.randn(B, H, T, Dh)  # [B, H, T, Dh]
-cos = torch.randn(T, Dh // 2)  # [T, Dh//2]
+cos = torch.randn(T, Dh // 2)  # [T, Dh/2]
 x1, x2 = qh[..., 0::2], qh[..., 1::2]
 reveal_type(x1)  # Tensor[B, H, T, Dh/2]   (before: Tensor)
 pairs = torch.stack([x1 * cos - x2 * cos, x1 * cos + x2 * cos], dim=-1)
-reveal_type(pairs)  # Tensor[B, H, T, Dh/2, 2]   (Dh/2 with Dh//2: the one that divides evenly)
+reveal_type(pairs)  # Tensor[B, H, T, Dh/2, 2]   (cos is Dh/2 too)
 reveal_type(pairs.flatten(-2))  # Tensor[B, H, T, Dh]   (before: Dh//2*2, a mismatch with # [.., Dh])
 h1, h2 = qh.chunk(2, dim=-1)
 reveal_type(h1)  # Tensor[B, H, T, Dh/2]   (the half-split layout)
 reveal_type(torch.cat([-h2, h1], dim=-1))  # Tensor[B, H, T, Dh]   (Dh/2 + Dh/2)
 reveal_type(qh.unflatten(-1, (-1, 2)))  # Tensor[B, H, T, Dh/2, 2]   (view(B, H, T, -1, 2) too)
-reveal_type(torch.stack([cos, cos], dim=-1).flatten(-2))  # Tensor[T, Dh//2*2]   (// never cancels)
-reveal_type(torch.outer(torch.arange(T), cos[0]))  # Tensor[T, Dh//2]   ([T] outer [Dh//2]; before: Tensor)
+reveal_type(torch.stack([cos, cos], dim=-1).flatten(-2))  # Tensor[T, Dh]   (before: Dh//2*2)
+waves = torch.cat([cos, cos], dim=-1)  # [T, Dh]   (Dh/2 + Dh/2; before: 2*Dh//2, a mismatch)
+reveal_type(waves)  # Tensor[T, Dh]
+reveal_type(torch.outer(torch.arange(T), cos[0]))  # Tensor[T, Dh/2]   ([T] outer [Dh/2]; before: Tensor)
+reveal_type(torch.zeros(T // B * B, 3))  # Tensor[T//B*B, 3]   (by a name: stays)
 
 # %% 🆕 unbind: the slices along a dim, each without it
 heads = torch.randn(B, T, H, 16)  # [B, T, H, E]
@@ -487,6 +492,15 @@ def per_run(zs: list[Tensor], plain: list[Tensor]):
     run['means'] = [z.mean(0) for z in plain]
     reveal_type(run['means'])  # list[Tensor]   (as `means = ...` is; before: list[L * Tensor[B, T, H]])
     return run
+
+
+# %% 🆕 A parameter's shape line takes a container's spec, as a variable's comment does
+def collect(stories: list[Tensor], zs: list[Tensor]):
+    """stories: [long[T]], each starting with its eot"""
+    # zs: L * [[T, H]]
+    for story in stories:
+        reveal_type(story)  # Tensor long[T]   (before: Tensor, the line ignored)
+    reveal_type(torch.stack(zs))  # Tensor[L, T, H]   (before: Tensor)
 
 
 # %% 🆕 An untyped value with a shape comment is a tensor
