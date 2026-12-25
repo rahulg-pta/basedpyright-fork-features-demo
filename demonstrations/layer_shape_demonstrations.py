@@ -263,15 +263,26 @@ def contract(q: Tensor, k: Tensor, z: Tensor, W_O: Tensor):
     reveal_type(einsum(z, 'b t (nh hs) -> b t'))  # Tensor   (einops refuses groups in einsum)
 
 
-# %% 🆕 A call keeps the callee's names; only names replace them
-# attn's forward takes x: [B, T, E]. Numbers don't replace B, T: the result reads as the model
-# names it, and hovering attn in the call shows `# B=2, T=8`. Names do (`# B=N, T=S`).
+# %% 🆕 What's passed to a call wins, but a number doesn't replace a name of the legend
+# attn's forward takes x: [B, T, E]. Numbers don't replace B, T, which the legend has: the
+# result reads as the model names it, and hovering attn in the call shows `# B=2, T=8`. Names do (`# B=N, T=S`).
 reveal_type(attn(torch.zeros(2, 8, cfg.n_embed)))  # Tensor[B, T, E]
 
 
 def on_windows(xs: Tensor):
     # xs: [N, S, E]
     reveal_type(attn(xs))  # Tensor[N, S, E]
+
+
+def brighten(image: Tensor):
+    # image: [B, 3, SIZE, SIZE]
+    # out: [B, 3, SIZE, SIZE]
+    return image * 2
+
+
+# SIZE isn't in the legend, so the 32 passed replaces it; B is, so it stays.
+bright = brighten(torch.rand(2, 3, 32, 32))
+reveal_type(bright)  # Tensor[B, 3, 32, 32]   (before: Tensor[B, 3, SIZE, SIZE])
 
 
 print(

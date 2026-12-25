@@ -368,6 +368,17 @@ def encode_ids(text: str):
 eot = encode_ids('')  # long[1, 1]   (T is encode_ids's own: no error)
 rows = torch.zeros(2, 2 * N + 1)  # [B, T]   (T: unverified, a new name for 2*N+1)
 
+
+# A number a call's argument gives a name counts: SIZE is 32 in this call (its hover says so).
+def brighten(image: Tensor):
+    # image: [B, 3, SIZE, SIZE]
+    # out: [B, 3, SIZE, SIZE]
+    return image * 2
+
+
+bright = brighten(torch.rand(1, 3, 32, 32))  # [1, 3, 32, 32]
+reveal_type(bright)  # Tensor[1, 3, 32, 32]   (all italic; # [1, 3, 64, 64] would be an error)
+
 # %% 🆕 Comments that follow the code: updateShapeComments
 # Opt-in (`updateShapeComments = true` in [tool.basedpyright]). Change the 5 below to 4 and save:
 # both comments are rewritten, since they matched before the change. `out:` lines and comments that
@@ -552,6 +563,13 @@ def table(W: Tensor, d: Tensor):
     ids = torch.arange(len(W), device=W.device)
     reveal_type(ids)  # Tensor long[V]   (before: Tensor long[len(W)])
     reveal_type(torch.zeros(W.shape[-1], len(d) - 4))  # Tensor[E, N-4]
+    # A whole shape is the sizes too, also sliced, starred or added to.
+    reveal_type(torch.randn(W.shape))  # Tensor[V, E]   (before: Tensor)
+    reveal_type(torch.randn(3, *W.shape[1:]))  # Tensor[3, E]
+    reveal_type(torch.zeros(W.shape[:-1] + (7,)))  # Tensor[V, 7]
+    sizes = W.shape
+    reveal_type(sizes)  # Size[V, E]   (a variable remembers the dims; before: Size)
+    reveal_type(torch.randn(sizes))  # Tensor[V, E]
     # Hovering T in W.T shows `(constant) T: Tensor[E, V]`, the access's shape, not the
     # attribute's declared Tensor.
     return W.T @ W[ids]
@@ -583,7 +601,7 @@ def get_rows(n: int, T: int = 512) -> Tensor:
 
 def call_sizes(bs: int, blk: int):
     reveal_type(get_rows(bs, T=blk))  # Tensor long[bs, blk+1]   (before: Tensor long[n, T+1], get_rows's own names)
-    reveal_type(get_rows(2, T=6))  # Tensor long[n, T+1]   (numbers don't replace names)
+    reveal_type(get_rows(2, T=6))  # Tensor long[n, T+1]   (this file has no dims legend: numbers replace no names)
     # Hovering get_rows in that call shows what the names were bound to:
     #     (call) get_rows(2, T=6) -> Tensor long[n, T+1]  # n=2, T=6
     # and with names, which replace the callee's: `# n=bs, T=blk`
