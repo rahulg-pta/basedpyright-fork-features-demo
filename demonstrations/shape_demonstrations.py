@@ -277,10 +277,10 @@ reveal_type(pat.diagonal(0, -2, -1))  # Tensor[L, B, H, T]   (to itself)
 reveal_type(lens_logits.diagonal(0, 0, 3))  # Tensor[B, T, _]   (C and V differ: length unknown)
 
 # %% 🆕 `/` divides evenly: RoPE's halves (Dh/2) and putting them back (Dh)
-# Dividing by a number is taken as exact: Dh//2 in code is Dh/2. Dividing by a name keeps its `//`
-# (T//B*B isn't T: the leftover rows are dropped). `/` says the dim
+# A divided size is taken as exact: Dh//2 in code is Dh/2, T//B is T/B, and the parts go back
+# together. A slice that may drop leftover rows is at most n (x[: n // B * B] is ≤n). `/` says the dim
 # divides evenly: every 2nd entry, a chunk, a view or unflatten with -1 give Dh/2, and flatten or
-# cat put the halves back. A written T/B fits the code's T//B.
+# cat put the halves back.
 Dh = 8
 qh = torch.randn(B, H, T, Dh)  # [B, H, T, Dh]
 cos = torch.randn(T, Dh // 2)  # [T, Dh/2]
@@ -297,7 +297,15 @@ reveal_type(torch.stack([cos, cos], dim=-1).flatten(-2))  # Tensor[T, Dh]   (bef
 waves = torch.cat([cos, cos], dim=-1)  # [T, Dh]   (Dh/2 + Dh/2; before: 2*Dh//2, a mismatch)
 reveal_type(waves)  # Tensor[T, Dh]
 reveal_type(torch.outer(torch.arange(T), cos[0]))  # Tensor[T, Dh/2]   ([T] outer [Dh/2]; before: Tensor)
-reveal_type(torch.zeros(T // B * B, 3))  # Tensor[T//B*B, 3]   (by a name: stays)
+reveal_type(torch.zeros(T // B, H * (Dh // H)))  # Tensor[T/B, Dh]   (before: [T//B, H*(Dh//H)])
+
+
+def whole_batches(x: Tensor, n: int, batch: int):
+    # x: [n, Dh]
+    kept = x[: n // batch * batch]
+    reveal_type(kept)  # Tensor[≤n, Dh]   (a slice may drop the leftover rows; before: ≤(n//batch*batch))
+    return kept
+
 
 # %% 🆕 unbind: the slices along a dim, each without it
 heads = torch.randn(B, T, H, 16)  # [B, T, H, E]
