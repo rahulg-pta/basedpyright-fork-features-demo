@@ -304,6 +304,7 @@ def whole_batches(x: Tensor, n: int, batch: int):
     # x: [n, Dh]
     kept = x[: n // batch * batch]
     reveal_type(kept)  # Tensor[≤n, Dh]   (a slice may drop the leftover rows; before: ≤(n//batch*batch))
+    reveal_type(x[: n // batch])  # Tensor[n/batch, Dh]   (never past the end; before: ≤(n//batch))
     return kept
 
 
