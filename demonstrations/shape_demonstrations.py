@@ -646,12 +646,12 @@ def rest_dims(x: Tensor):
     return last_dim(x)
 
 
-# %% 🆕 numpy arrays take shapes too: ndarray int64[n, T+1]
+# %% 🆕 numpy arrays take shapes too: np.int64[n, T+1]
 def val_rows(n: int, T: int = 512):
     val = np.zeros(n * (T + 1) + 7, dtype=np.uint16)  # a token file, np.fromfile(...) in practice
     rows = val[: n * (T + 1)].astype(np.int64).reshape(n, T + 1)
-    reveal_type(rows)  # ndarray int64[n, T+1]   (stock: ndarray[tuple[int, int], dtype[signedinteger[_64Bit]]])
-    reveal_type(rows.T)  # ndarray int64[T+1, n]
+    reveal_type(rows)  # np.int64[n, T+1]   (stock: ndarray[tuple[int, int], dtype[signedinteger[_64Bit]]])
+    reveal_type(rows.T)  # np.int64[T+1, n]
     reveal_type(torch.from_numpy(rows))  # Tensor long[n, T+1]   (int64 is torch's long)
     return torch.from_numpy(rows)  # long[n, T+1]
 
@@ -659,21 +659,39 @@ def val_rows(n: int, T: int = 512):
 # %% 🆕 numpy's functions too: np.zeros(sizes), np.f(a), rng.f(size=...)
 def numpy_functions(n: int, H: int, W: int):
     images = np.zeros((n, H, W, 3), dtype=np.uint8)
-    reveal_type(images)  # ndarray uint8[n, H, W, 3]   (stock: ndarray[tuple[int, int, int, Literal[3]], ...])
-    reveal_type(images[0])  # ndarray uint8[H, W, 3]   (stock: Any)
+    reveal_type(images)  # np.uint8[n, H, W, 3]   (stock: ndarray[tuple[int, int, int, Literal[3]], ...])
+    reveal_type(images[0])  # np.uint8[H, W, 3]   (stock: Any)
     for image in images:
-        reveal_type(image)  # ndarray uint8[H, W, 3]   (stock: ndarray[tuple[Any, ...], ...])
+        reveal_type(image)  # np.uint8[H, W, 3]   (stock: ndarray[tuple[Any, ...], ...])
     # numpy's own rules: a whole order here, where torch's transpose swaps two dims
-    reveal_type(images[0].transpose(2, 0, 1))  # ndarray uint8[3, H, W]
+    reveal_type(images[0].transpose(2, 0, 1))  # np.uint8[3, H, W]
 
     points = np.random.default_rng(0).normal(size=(n, 2))
-    reveal_type(points)  # ndarray float64[n, 2]
+    reveal_type(points)  # np.float64[n, 2]
     away = points[:, None] - points[None]
-    reveal_type(np.linalg.norm(away, axis=-1))  # ndarray float64[n, n]   (every pair's distance)
-    reveal_type(points.cumsum())  # ndarray float64[n*2]   (without an axis, numpy flattens)
-    reveal_type(np.concatenate([points, points[:1]]))  # ndarray float64[n+1, 2]
-    reveal_type(points == 0)  # ndarray bool[n, 2]   (as points > 0 is)
-    return np.where(points > 0, points, 0)  # [n, 2]
+    reveal_type(np.linalg.norm(away, axis=-1))  # np.float64[n, n]   (every pair's distance)
+    reveal_type(points.cumsum())  # np.float64[n*2]   (without an axis, numpy flattens)
+    reveal_type(np.concatenate([points, points[:1]]))  # np.float64[n+1, 2]
+    reveal_type(points == 0)  # np.bool[n, 2]   (as points > 0 is)
+    return np.where(points > 0, points, 0)  # np[n, 2]
+
+
+# %% 🆕 A numpy array's comment says np: np[n, T], np.uint8[n, T]. A plain one is for tensors
+def to_pictures(x: torch.Tensor):
+    # x: [B, 3, H, W]
+    # out: np.uint8[B, H, W, 3]
+    pixels = (x * 255).byte().permute(0, 2, 3, 1)  # uint8[B, H, W, 3]
+    return pixels.numpy()  # np.uint8[B, H, W, 3]   (confirmed: the tensor's dtype comes along)
+
+
+def np_comments(x: torch.Tensor):
+    # x: [B, 3, H, W]
+    drawings = []  # [np.uint8[B, H, W, 3]] one per run
+    reveal_type(drawings)  # list[np.uint8[B, H, W, 3]]   (a plain [[..]] makes a list of tensors)
+    drawings.append(to_pictures(x))
+    # `# uint8[B, H, W, 3]` would be an error here: a numpy array: write np
+    first = to_pictures(x)[0]  # np.uint8[H, W, 3]
+    return first
 
 
 # %% 🆕 A decorator typed Callable[P, R] -> Callable[P, R] keeps the function's shapes
@@ -696,8 +714,8 @@ def load_points(n: int):
 
 def decorated(m: int):
     points, labels = load_points(m)
-    reveal_type(points)  # ndarray float64[m, 2]   (before: no shape)
-    reveal_type(labels)  # ndarray[m]   (numpy's stubs give arange no dtype here)
+    reveal_type(points)  # np.float64[m, 2]   (before: no shape)
+    reveal_type(labels)  # np[m]   (numpy's stubs give arange no dtype here)
     return points
 
 
@@ -725,7 +743,7 @@ per_layer(torch.rand(3), ['embed', 'attn0', 'ffn0'])
 
 print(agree.shape, inp.shape, per_layer(agree, ['embed', 'attn0', 'ffn0']))
 print(val_rows(2, T=4).shape, numpy_functions(5, 8, 6).shape)
-print(decorated(3).shape, carried_numbers().shape)
+print(decorated(3).shape, carried_numbers().shape, np_comments(torch.rand(2, 3, 4, 5)).shape)
 print(per_name(torch.randn(3, 5), ['embed', 'attn0', 'ffn0']).shape, table(torch.randn(V, 4), torch.arange(20)).shape)
 print(fill_in(torch.zeros(2, 5, dtype=torch.long), 3, 4).shape, call_sizes(2, 6).shape)
 print(batches(torch.zeros(4, 6, dtype=torch.long), 2).shape)
