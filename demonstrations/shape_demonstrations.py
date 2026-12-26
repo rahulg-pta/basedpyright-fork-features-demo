@@ -51,6 +51,7 @@ Each reveal_type(...) shows the checker's result as a note in the editor (and pr
 type when run).
 """
 
+from collections.abc import Callable
 from types import SimpleNamespace
 from typing import Protocol, reveal_type
 
@@ -628,7 +629,7 @@ def batches(rows: Tensor, batch: int):
         run = run_on(rows[i : i + batch, :-1])
         reveal_type(run.logits)  # Tensor[≤batch, T, V]   (before: Tensor[B, T, V], Run's own names)
         reveal_type(run.attn[0])  # Tensor[≤batch, T, E]
-    return run.logits
+    return run_on(rows[:, :-1]).logits
 
 
 # %% 🆕 `...` in a parameter's shape takes the dims the call has there
@@ -655,6 +656,59 @@ def val_rows(n: int, T: int = 512):
     return torch.from_numpy(rows)  # long[n, T+1]
 
 
+# %% 🆕 numpy's functions too: np.zeros(sizes), np.f(a), rng.f(size=...)
+def numpy_functions(n: int, H: int, W: int):
+    images = np.zeros((n, H, W, 3), dtype=np.uint8)
+    reveal_type(images)  # ndarray uint8[n, H, W, 3]   (stock: ndarray[tuple[int, int, int, Literal[3]], ...])
+    reveal_type(images[0])  # ndarray uint8[H, W, 3]   (stock: Any)
+    for image in images:
+        reveal_type(image)  # ndarray uint8[H, W, 3]   (stock: ndarray[tuple[Any, ...], ...])
+    # numpy's own rules: a whole order here, where torch's transpose swaps two dims
+    reveal_type(images[0].transpose(2, 0, 1))  # ndarray uint8[3, H, W]
+
+    points = np.random.default_rng(0).normal(size=(n, 2))
+    reveal_type(points)  # ndarray float64[n, 2]
+    away = points[:, None] - points[None]
+    reveal_type(np.linalg.norm(away, axis=-1))  # ndarray float64[n, n]   (every pair's distance)
+    reveal_type(points.cumsum())  # ndarray float64[n*2]   (without an axis, numpy flattens)
+    reveal_type(np.concatenate([points, points[:1]]))  # ndarray float64[n+1, 2]
+    reveal_type(points == 0)  # ndarray bool[n, 2]   (as points > 0 is)
+    return np.where(points > 0, points, 0)  # [n, 2]
+
+
+# %% 🆕 A decorator typed Callable[P, R] -> Callable[P, R] keeps the function's shapes
+def cache[**P, R](f: Callable[P, R]) -> Callable[P, R]:
+    kept: dict[str, R] = {}
+
+    def run(*args: P.args, **kwargs: P.kwargs) -> R:
+        key = repr((args, kwargs))
+        if key not in kept:
+            kept[key] = f(*args, **kwargs)
+        return kept[key]
+
+    return run
+
+
+@cache
+def load_points(n: int):
+    return np.zeros((n, 2)), np.arange(n)
+
+
+def decorated(m: int):
+    points, labels = load_points(m)
+    reveal_type(points)  # ndarray float64[m, 2]   (before: no shape)
+    reveal_type(labels)  # ndarray[m]   (numpy's stubs give arange no dtype here)
+    return points
+
+
+# %% 🆕 The numbers of a call go along with its tensor, so a comment can use them later
+def carried_numbers():
+    rows = get_rows(2, T=6)
+    reveal_type(rows)  # Tensor long[n, T+1]   (n=2, T=6 are remembered)
+    later = rows + 1  # long[2, 7]
+    return later  # long[2, 7]   (confirmed; long[3, 7] would be an error: 3 vs n=2)
+
+
 # %% Not a shape (on purpose)
 noise = torch.rand(*q.shape[:2])  # -> [0, 1)
 reveal_type(noise)  # Tensor   (the comment doesn't start with [: a value range, not a shape)
@@ -670,7 +724,8 @@ reveal_type(w)  # Tensor   (a declared type wins over the value's shape, as with
 per_layer(torch.rand(3), ['embed', 'attn0', 'ffn0'])
 
 print(agree.shape, inp.shape, per_layer(agree, ['embed', 'attn0', 'ffn0']))
-print(val_rows(2, T=4).shape)
+print(val_rows(2, T=4).shape, numpy_functions(5, 8, 6).shape)
+print(decorated(3).shape, carried_numbers().shape)
 print(per_name(torch.randn(3, 5), ['embed', 'attn0', 'ffn0']).shape, table(torch.randn(V, 4), torch.arange(20)).shape)
 print(fill_in(torch.zeros(2, 5, dtype=torch.long), 3, 4).shape, call_sizes(2, 6).shape)
 print(batches(torch.zeros(4, 6, dtype=torch.long), 2).shape)
